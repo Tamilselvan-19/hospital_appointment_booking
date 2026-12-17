@@ -9,6 +9,8 @@
 
 A production-grade, full-stack hospital management platform built with **Spring Boot 3.2**, **MySQL**, **JWT authentication**, and **Thymeleaf** templates. Patients can register, search doctors, and book appointments online. Doctors can manage their schedules and confirm appointments. Payments are handled through the **Cashfree** payment gateway.
 
+🚀 **Live Demo:** https://hospital-booking-system-6n29.onrender.com
+
 ---
 
 ## 📌 Table of Contents
@@ -211,6 +213,8 @@ This repository ships a [`render.yaml`](render.yaml) Blueprint, a production [`D
    - `hospital-booking-system` — free Docker web service (root dir `hospital-booking-system-fixed`, health check `/actuator/health`)
    - `hospital-booking-db` — free Postgres database
 4. Click **Apply**. The first build takes a few minutes; the live URL is shown as `https://hospital-booking-system-xxxx.onrender.com`.
+
+> **This project's live deployment:** https://hospital-booking-system-6n29.onrender.com
 
 ### Environment variables (set automatically by the Blueprint)
 
