@@ -149,9 +149,11 @@ class AppointmentServiceTest {
         }
 
         @Test
-        @DisplayName("BVA-02: Today (boundary) → REJECTED as past")
+        @DisplayName("BVA-02: Today with an already-passed time → REJECTED as past")
         void bva_pastDate_today_rejected() {
-            AppointmentRequest req = buildReq(LocalDate.now(), "09:00");
+            // 00:00 today is always in the past (except exactly at midnight),
+            // which keeps this boundary test deterministic regardless of run time.
+            AppointmentRequest req = buildReq(LocalDate.now(), "00:00");
 
             when(patientRepo.findByUserId(10L)).thenReturn(Optional.of(patient));
             when(doctorRepo.findById(2L)).thenReturn(Optional.of(doctor));

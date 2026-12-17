@@ -7,17 +7,21 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = {"http://localhost:8080","http://localhost:3000"}, maxAge = 3600)
 @Slf4j
 public class AuthController {
 
     @Autowired private AuthService authService;
+
+    /** True when served over HTTPS (set COOKIE_SECURE=true on Render). */
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<JwtResponse>> login(
@@ -67,6 +71,6 @@ public class AuthController {
 
     private String jwtCookie(String value, long maxAge) {
         return ResponseCookie.from("jwt", value)
-            .httpOnly(true).secure(false).path("/").maxAge(maxAge).sameSite("Strict").build().toString();
+            .httpOnly(true).secure(cookieSecure).path("/").maxAge(maxAge).sameSite("Strict").build().toString();
     }
 }

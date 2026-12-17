@@ -12,9 +12,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.*;
 import java.util.List;
@@ -50,12 +52,33 @@ class AppointmentControllerTest {
     @Autowired ObjectMapper objectMapper;
 
     @MockBean AppointmentService appointmentService;
-    // Security infrastructure beans needed by @WebMvcTest + SecurityConfig
+    // Security infrastructure beans needed by @WebMvcTest + SecurityConfig.
+    // The real JwtAuthenticationFilter is used (not mocked) so it passes
+    // requests through the security chain; with no bearer token/cookie it
+    // simply delegates to the next filter.
     @MockBean UserDetailsServiceImpl userDetailsService;
     @MockBean JwtUtils jwtUtils;
-    @MockBean JwtAuthenticationFilter jwtAuthenticationFilter;
 
     private AppointmentResponse sampleResponse;
+
+    /**
+     * The controllers take @AuthenticationPrincipal UserDetailsImpl, which is
+     * the principal type produced by the real JWT filter. @WithMockUser would
+     * inject a plain Spring "User" principal instead, leaving the argument null.
+     */
+    private static RequestPostProcessor mockUser(long id, User.Role role) {
+        UserDetailsImpl principal = UserDetailsImpl.builder()
+            .id(id)
+            .name("Test " + role)
+            .email(role.name().toLowerCase() + "@test.com")
+            .password("encoded")
+            .role(role)
+            .isActive(true)
+            .authorities(List.of(new SimpleGrantedAuthority("ROLE_" + role.name())))
+            .build();
+        return authentication(
+            new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
 
     @BeforeEach
     void setUp() {
@@ -80,35 +103,35 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("SMOKE-01: GET /api/patient/appointments → 200 for authenticated PATIENT")
-        @WithMockUser(roles = "PATIENT", username = "john@test.com")
         void smokeGetPatientAppointments_200() throws Exception {
             when(appointmentService.getUpcomingAppointmentsByPatient(any())).thenReturn(List.of(sampleResponse));
 
-            mockMvc.perform(get("/api/patient/appointments"))
+            mockMvc.perform(get("/api/patient/appointments")
+                    .with(mockUser(10L, User.Role.PATIENT)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
         }
 
         @Test
         @DisplayName("SMOKE-02: GET /api/doctor/appointments → 200 for authenticated DOCTOR")
-        @WithMockUser(roles = "DOCTOR", username = "smith@hospital.com")
         void smokeGetDoctorAppointments_200() throws Exception {
             when(appointmentService.getUpcomingAppointmentsByDoctor(any())).thenReturn(List.of(sampleResponse));
 
-            mockMvc.perform(get("/api/doctor/appointments"))
+            mockMvc.perform(get("/api/doctor/appointments")
+                    .with(mockUser(20L, User.Role.DOCTOR)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
         }
 
         @Test
         @DisplayName("SMOKE-03: GET /api/appointments/{id}/slots → 200 publicly accessible")
-        @WithMockUser(roles = "PATIENT")
         void smokeGetAvailableSlots_200() throws Exception {
             when(appointmentService.getAvailableSlots(any(), any()))
                 .thenReturn(List.of("09:00", "10:00", "11:00"));
 
             mockMvc.perform(get("/api/doctors/2/available-slots")
-                    .param("date", LocalDate.now().plusDays(3).toString()))
+                    .param("date", LocalDate.now().plusDays(3).toString())
+                    .with(mockUser(10L, User.Role.PATIENT)))
                 .andExpect(status().isOk());
         }
     }
@@ -134,7 +157,6 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("SEC-02: DOCTOR role cannot POST book appointment (patient-only)")
-        @WithMockUser(roles = "DOCTOR")
         void secDoctorCannotBookAppointment() throws Exception {
             AppointmentRequest req = new AppointmentRequest();
             req.setDoctorId(2L);
@@ -142,6 +164,7 @@ class AppointmentControllerTest {
             req.setAppointmentTime(LocalTime.of(10, 0));
 
             mockMvc.perform(post("/api/appointments")
+                    .with(mockUser(20L, User.Role.DOCTOR))
                     .with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(req)))
@@ -150,9 +173,9 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("SEC-03: PATIENT role cannot confirm appointment (doctor-only)")
-        @WithMockUser(roles = "PATIENT")
         void secPatientCannotConfirmAppointment() throws Exception {
             mockMvc.perform(put("/api/appointments/1/confirm")
+                    .with(mockUser(10L, User.Role.PATIENT))
                     .with(csrf()))
                 .andExpect(status().isForbidden());
         }
@@ -167,7 +190,6 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("FUNC-01: Valid book request → 200 with appointment response")
-        @WithMockUser(roles = "PATIENT", username = "john@test.com")
         void bookAppointment_validRequest_200() throws Exception {
             AppointmentRequest req = new AppointmentRequest();
             req.setDoctorId(2L);
@@ -178,6 +200,7 @@ class AppointmentControllerTest {
             when(appointmentService.bookAppointment(any(), any())).thenReturn(sampleResponse);
 
             mockMvc.perform(post("/api/appointments")
+                    .with(mockUser(10L, User.Role.PATIENT))
                     .with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(req)))
@@ -188,17 +211,19 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("FUNC-02: Service throws RuntimeException → 500 returned")
-        @WithMockUser(roles = "PATIENT", username = "john@test.com")
         void bookAppointment_serviceThrows_500() throws Exception {
             AppointmentRequest req = new AppointmentRequest();
             req.setDoctorId(2L);
-            req.setAppointmentDate(LocalDate.now().minusDays(1));
+            req.setAppointmentDate(LocalDate.now().plusDays(3));
             req.setAppointmentTime(LocalTime.of(10, 0));
 
+            // A non-business RuntimeException must fall through to the generic 500 handler
+            // (business messages such as "...cannot be in the past" are mapped to 400 on purpose).
             when(appointmentService.bookAppointment(any(), any()))
-                .thenThrow(new RuntimeException("Appointment date cannot be in the past"));
+                .thenThrow(new RuntimeException("Unexpected database failure"));
 
             mockMvc.perform(post("/api/appointments")
+                    .with(mockUser(10L, User.Role.PATIENT))
                     .with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(req)))
@@ -215,13 +240,13 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("FUNC-03: Patient cancels own appointment → 200")
-        @WithMockUser(roles = "PATIENT", username = "john@test.com")
         void cancelAppointment_patient_200() throws Exception {
             sampleResponse.setStatus(Appointment.Status.CANCELLED);
             when(appointmentService.cancelAppointment(eq(1L), anyString(), any()))
                 .thenReturn(sampleResponse);
 
             mockMvc.perform(put("/api/appointments/1/cancel")
+                    .with(mockUser(10L, User.Role.PATIENT))
                     .with(csrf())
                     .param("reason", "feeling better"))
                 .andExpect(status().isOk())
@@ -238,24 +263,26 @@ class AppointmentControllerTest {
 
         @Test
         @DisplayName("FUNC-04: Doctor confirms appointment → 200")
-        @WithMockUser(roles = "DOCTOR", username = "smith@hospital.com")
         void confirmAppointment_doctor_200() throws Exception {
             sampleResponse.setStatus(Appointment.Status.CONFIRMED);
             when(appointmentService.confirmAppointment(1L)).thenReturn(sampleResponse);
 
-            mockMvc.perform(put("/api/appointments/1/confirm").with(csrf()))
+            mockMvc.perform(put("/api/appointments/1/confirm")
+                    .with(mockUser(20L, User.Role.DOCTOR))
+                    .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
         }
 
         @Test
         @DisplayName("FUNC-05: Doctor marks no-show → 200")
-        @WithMockUser(roles = "DOCTOR", username = "smith@hospital.com")
         void markNoShow_doctor_200() throws Exception {
             sampleResponse.setStatus(Appointment.Status.NO_SHOW);
             when(appointmentService.markNoShow(1L)).thenReturn(sampleResponse);
 
-            mockMvc.perform(put("/api/appointments/1/no-show").with(csrf()))
+            mockMvc.perform(put("/api/appointments/1/no-show")
+                    .with(mockUser(20L, User.Role.DOCTOR))
+                    .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("NO_SHOW"));
         }

@@ -108,12 +108,13 @@ class ApiContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(req)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.token").isNotEmpty())
-            .andExpect(jsonPath("$.type").value("Bearer"))
-            .andExpect(jsonPath("$.role").value("PATIENT"))
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data.token").isNotEmpty())
+            .andExpect(jsonPath("$.data.type").value("Bearer"))
+            .andExpect(jsonPath("$.data.role").value("PATIENT"))
             .andReturn();
 
-        JsonNode body = mapper.readTree(res.getResponse().getContentAsString());
+        JsonNode body = mapper.readTree(res.getResponse().getContentAsString()).get("data");
         patientToken = body.get("token").asText();
         refreshToken = body.has("refreshToken") ? body.get("refreshToken").asText() : null;
         assertNotNull(patientToken, "Patient JWT must be captured");
@@ -129,11 +130,11 @@ class ApiContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(req)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.token").isNotEmpty())
-            .andExpect(jsonPath("$.role").value("DOCTOR"))
+            .andExpect(jsonPath("$.data.token").isNotEmpty())
+            .andExpect(jsonPath("$.data.role").value("DOCTOR"))
             .andReturn();
 
-        JsonNode body = mapper.readTree(res.getResponse().getContentAsString());
+        JsonNode body = mapper.readTree(res.getResponse().getContentAsString()).get("data");
         doctorToken = body.get("token").asText();
         assertNotNull(doctorToken);
     }

@@ -99,11 +99,11 @@ class FullIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andExpect(jsonPath("$.data.token").isNotEmpty())
             .andReturn();
 
         String body = result.getResponse().getContentAsString();
-        patientToken = objectMapper.readTree(body).get("token").asText();
+        patientToken = objectMapper.readTree(body).get("data").get("token").asText();
         assertNotNull(patientToken);
         assertFalse(patientToken.isEmpty());
     }
@@ -163,12 +163,12 @@ class FullIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andExpect(jsonPath("$.data.token").isNotEmpty())
             .andReturn();
 
         String body = result.getResponse().getContentAsString();
-        doctorToken = objectMapper.readTree(body).get("token").asText();
-        Long userId  = objectMapper.readTree(body).get("id").asLong();
+        doctorToken = objectMapper.readTree(body).get("data").get("token").asText();
+        Long userId  = objectMapper.readTree(body).get("data").get("id").asLong();
 
         doctorRepo.findByUserId(userId).ifPresent(d -> doctorId = d.getId());
         assertNotNull(doctorToken);
@@ -200,11 +200,12 @@ class FullIntegrationTest {
         req.setPhoneNumber("9000000999");
         req.setRole(User.Role.PATIENT);
 
+        // AuthController returns 400 Bad Request with {success:false, message:"Email is already registered"}
         mockMvc.perform(post("/api/auth/register")
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
-            .andExpect(status().isOk())
+            .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Email")));
     }

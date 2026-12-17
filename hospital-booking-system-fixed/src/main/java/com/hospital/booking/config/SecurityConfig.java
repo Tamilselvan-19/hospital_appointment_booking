@@ -53,7 +53,9 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration cfg = new CorsConfiguration();
-        cfg.setAllowedOrigins(List.of("http://localhost:8080", "http://localhost:3000", "http://127.0.0.1:8080"));
+        // The UI is served from the same origin; allow any origin so the app
+        // also works from a deployed domain, a preview URL, or a custom domain.
+        cfg.setAllowedOriginPatterns(List.of("*"));
         cfg.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         cfg.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-CSRF-TOKEN", "Accept"));
         cfg.setExposedHeaders(List.of("Authorization"));
@@ -91,6 +93,7 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/", "/index", "/login", "/register",
                     "/access-denied", "/error",
+                    "/actuator/health", "/actuator/health/**", "/actuator/info",
                     "/css/**", "/js/**", "/images/**", "/webjars/**", "/favicon.ico"
                 ).permitAll()
                 // Public API

@@ -68,7 +68,7 @@ class DefectLifecycleRegressionTest {
             .andReturn();
         String body = res.getResponse().getContentAsString();
         if (body.contains("token")) {
-            patientToken = mapper.readTree(body).get("token").asText();
+            patientToken = mapper.readTree(body).get("data").get("token").asText();
         }
 
         // Register + login doctor
@@ -88,7 +88,7 @@ class DefectLifecycleRegressionTest {
             .andReturn();
         String dbody = dres.getResponse().getContentAsString();
         if (dbody.contains("token")) {
-            doctorToken = mapper.readTree(dbody).get("token").asText();
+            doctorToken = mapper.readTree(dbody).get("data").get("token").asText();
         }
     }
 
@@ -142,13 +142,15 @@ class DefectLifecycleRegressionTest {
         req.setOldPassword("BugPass123");
         req.setNewPassword("12345"); // 5 chars - below minimum
 
+        // Rejected by bean validation (@Size(min=6) on ChangePasswordRequest.newPassword):
+        // HTTP 400 with {success:false, data:{newPassword:"size must be between 6 and ..."}}
         mockMvc.perform(post("/api/auth/change-password").with(csrf())
                 .header("Authorization", "Bearer " + patientToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(req)))
-            .andExpect(status().isOk())
+            .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.success").value(false))
-            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("6")));
+            .andExpect(jsonPath("$.data.newPassword").value(org.hamcrest.Matchers.containsString("6")));
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -169,7 +171,7 @@ class DefectLifecycleRegressionTest {
         mockMvc.perform(post("/api/auth/register").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(req)))
-            .andExpect(status().isOk()) // Not 500
+            .andExpect(status().isBadRequest()) // 400 with error body, not 500
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Email")));
     }

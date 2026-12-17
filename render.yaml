@@ -1,0 +1,48 @@
+# ============================================================
+# Render Blueprint - Hospital Appointment Booking System
+# Deploy: Render Dashboard -> New + -> Blueprint -> pick this repo
+# Creates: 1 free Docker web service + 1 free Postgres database
+# ============================================================
+services:
+  - type: web
+    name: hospital-booking-system
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: hospital-booking-system-fixed
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DB_HOST
+        fromDatabase:
+          name: hospital-booking-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: hospital-booking-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: hospital-booking-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: hospital-booking-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: hospital-booking-db
+          property: password
+
+databases:
+  - name: hospital-booking-db
+    databaseName: hospital_booking
+    user: hospital
+    plan: free
+    region: singapore

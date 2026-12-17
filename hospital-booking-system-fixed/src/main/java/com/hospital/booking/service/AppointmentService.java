@@ -77,9 +77,11 @@ public class AppointmentService {
         Doctor doctor = doctorRepository.findById(req.getDoctorId())
             .orElseThrow(() -> new RuntimeException("Doctor not found"));
 
-        // BUG FIX: Validate appointment date is not in the past
-        if (req.getAppointmentDate().isBefore(LocalDate.now()))
-            throw new RuntimeException("Appointment date cannot be in the past");
+        // BUG FIX: Validate appointment is not in the past.
+        // Also rejects same-day bookings whose time slot has already passed today.
+        if (LocalDateTime.of(req.getAppointmentDate(), req.getAppointmentTime())
+                .isBefore(LocalDateTime.now()))
+            throw new RuntimeException("Appointment date and time cannot be in the past");
 
         // Validate slot availability
         if (!isSlotAvailable(doctor.getId(), req.getAppointmentDate(), req.getAppointmentTime()))
@@ -172,8 +174,12 @@ public class AppointmentService {
             .stream().map(a -> a.getAppointmentTime().format(DateTimeFormatter.ofPattern("HH:mm")))
             .collect(Collectors.toList());
 
+        LocalDateTime now = LocalDateTime.now();
         return doctor.getTimeSlots().stream()
-            .filter(s -> !booked.contains(s)).sorted().collect(Collectors.toList());
+            .filter(s -> !booked.contains(s))
+            // Do not offer slots that have already passed today (or earlier dates)
+            .filter(s -> LocalDateTime.of(date, LocalTime.parse(s)).isAfter(now))
+            .sorted().collect(Collectors.toList());
     }
 
     @Transactional
